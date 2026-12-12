@@ -91,7 +91,7 @@ REST_FRAMEWORK = {
 # PayPal configuration
 PAYPAL_MODE = 'sandbox'
 PAYPAL_CLIENT_ID = 'your-paypal-client-id'
-PAYPAL_CLIENT_SECRET = 'your-paypal-client-secret'
+PAYPAL_CLIENT_SECRET = os.environ["PAYPAL_CLIENT_SECRET"]
 
 from datetime import timedelta
 
