@@ -6,9 +6,10 @@ from products.models import Product
 from .serializers import OrderSerializer
 import paypalrestsdk
 from django.conf import settings
+from decimal import Decimal, InvalidOperation
 
 class CreatePaymentView(views.APIView):
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated]
 
     def post(self, request, product_id):
         try:
@@ -23,8 +24,8 @@ class CreatePaymentView(views.APIView):
                 "intent": "sale",
                 "payer": {"payment_method": "paypal"},
                 "redirect_urls": {
-                    "return_url": "http://localhost:8000/payment/success/",
-                    "cancel_url": "http://localhost:8000/payment/cancel/"
+                    "return_url": "http://localhost:8000/api/orders/payment/success/",
+                    "cancel_url": "http://localhost:8000/api/orders/payment/cancel/"
                 },
                 "transactions": [{
                     "amount": {
@@ -43,7 +44,9 @@ class CreatePaymentView(views.APIView):
                         order = Order.objects.create(
                             user=request.user,
                             product=product,
-                            paypal_payment_id=payment.id
+                            paypal_payment_id=payment.id,
+                            amount=product.price,
+                            currency="USD"
                         )
                         return Response({"payment_url": approval_url, "order_id": order.id})
             else:
@@ -58,21 +61,74 @@ class PaymentSuccessView(views.APIView):
     def get(self, request):
         payment_id = request.GET.get('paymentId')
         payer_id = request.GET.get('PayerID')
+        if not payment_id or not payer_id:
+            return Response(
+                {"error": "Missing payment information"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
         
         try:
+            order = Order.objects.get(paypal_payment_id=payment_id)
+
+            if order.amount is None:
+                return Response(
+                    {"error": "Order amount is unavailable"},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            if order.is_paid:
+                return Response(
+                    {"error": "Order is already paid"},
+                    status=status.HTTP_409_CONFLICT
+                )
             payment = paypalrestsdk.Payment.find(payment_id)
             if payment.execute({"payer_id": payer_id}):
-                order = Order.objects.get(paypal_payment_id=payment_id)
+                if payment.id != order.paypal_payment_id:
+                    return Response(
+                        {"error": "Payment ID mismatch"},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+
+                if payment.state != "approved":
+                    return Response(
+                        {"error": "Payment is not approved"},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+
+                transactions = payment.transactions
+
+                if len(transactions) != 1:
+                    return Response(
+                        {"error": "Unexpected payment transactions"},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+
+                payment_amount = transactions[0].amount
+
+                try:
+                    paid_amount = Decimal(str(payment_amount.total))
+                except (InvalidOperation, TypeError, ValueError):
+                    return Response(
+                        {"error": "Invalid payment amount"},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
+
+                if (
+                    paid_amount != order.amount
+                    or payment_amount.currency != order.currency
+                ):
+                    return Response(
+                        {"error": "Payment amount or currency mismatch"},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
                 order.is_paid = True
                 order.save()
-                product = order.product
-                product.is_paid = True
-                product.save()
-
                 return Response({"message": "Payment successful", "order": OrderSerializer(order).data})
             else:
                 return Response({"error": payment.error}, status=status.HTTP_400_BAD_REQUEST)
 
-        except Exception as e:
-            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-            
+        except Exception:
+            return Response(
+                {"error": "Payment verification failed"},
+                status=status.HTTP_502_BAD_GATEWAY
+        )
