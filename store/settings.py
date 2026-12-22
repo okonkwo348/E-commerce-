@@ -12,9 +12,11 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 
 from pathlib import Path
 import os
+from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / '.env')
 
 
 # Quick-start development settings - unsuitable for production
@@ -50,16 +52,17 @@ INSTALLED_APPS = [
     'djoser',
     'rest_framework_simplejwt',
     'corsheaders',
-    'rest_framework_swagger',
+    'drf_spectacular',
     'users',
     'orders',
     'products',
-    
+
 
 ]
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
+    'corsheaders.middleware.CorsMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -78,19 +81,22 @@ CSRF_TRUSTED_ORIGINS=[
 ]
 
 REST_FRAMEWORK = {
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'rest_framework.authentication.SessionAuthentication',
         # 'rest_framework.authentication.TokenAuthentication',
         'rest_framework_simplejwt.authentication.JWTAuthentication',
     ),
     'DEFAULT_PERMISSION_CLASSES':(
-        'rest_framework.permissions.AllowAny',
+        'rest_framework.permissions.IsAuthenticated',
     ),
 }
 
 # PayPal configuration
 PAYPAL_MODE = 'sandbox'
-PAYPAL_CLIENT_ID = 'your-paypal-client-id'
+PAYPAL_RETURN_URL = os.environ.get('PAYPAL_RETURN_URL', 'http://localhost:8000/api/orders/payment/success/')
+PAYPAL_CANCEL_URL = os.environ.get('PAYPAL_CANCEL_URL', 'http://localhost:8000/api/orders/payment/cancel/')
+PAYPAL_CLIENT_ID = os.environ["PAYPAL_CLIENT_ID"]
 PAYPAL_CLIENT_SECRET = os.environ["PAYPAL_CLIENT_SECRET"]
 
 from datetime import timedelta
@@ -102,11 +108,7 @@ SIMPLE_JWT = {
 
 ROOT_URLCONF = 'store.urls'
 
-# blog_project/settings.py
-SWAGGER_SETTINGS = {
-'LOGIN_URL': 'rest_framework:login',
-'LOGOUT_URL': 'rest_framework:logout',
-}
+SPECTACULAR_SETTINGS = {'TITLE': 'E-commerce API', 'VERSION': '1.0.0'}
 
 TEMPLATES = [
     {
@@ -180,3 +182,5 @@ STATIC_ROOT=BASE_DIR / "staticfiles"
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 AUTH_USER_MODEL='users.CustomUser'
+
+DJOSER = {'HIDE_USERS': True}
