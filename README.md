@@ -1,165 +1,106 @@
-E-commerce Django Project
-Overview
-This is a Django-based e-commerce RESTful API that allows users to browse products, make purchases using PayPal, and manage their accounts. The project uses Django REST Framework for API development, Djoser for JWT authentication, and PayPal for secure payment processing. It is hosted on GitHub and deployed to Render.
-Features
+# E-commerce REST API
 
-User Management: Register, log in, and manage user profiles using JWT authentication.
-Product Management: View available products with details like name and price.
-Order Processing: Create orders and pay securely via PayPal.
-API Documentation: Swagger and DRF docs for easy endpoint exploration.
-Admin Interface: Manage products, orders, and users via Django’s admin panel.
+[![Django CI](https://github.com/okonkwo348/E-commerce-/actions/workflows/ci.yml/badge.svg)](https://github.com/okonkwo348/E-commerce-/actions/workflows/ci.yml)
 
-Prerequisites
+A backend portfolio project for browsing products, managing accounts and initiating PayPal sandbox payments. Built with Django REST Framework, with authenticated order access, staff-only user listing and automated regression tests.
 
-Python 3.8+
-PostgreSQL (for production) or SQLite (for development)
-PayPal developer account for payment integration
-Git for cloning the repository
-Virtual environment tool (e.g., venv or pipenv)
+## Features
 
-Installation
+- Account registration and JWT authentication through Djoser and Simple JWT.
+- Public, read-only product catalog; product administration through Django admin.
+- Authenticated payment creation and customer-specific order history.
+- Payment ID, approval state, amount and currency checks before updating an order.
+- Duplicate paid-order rejection and conditional database updates.
+- Environment-based configuration, OpenAPI schema and interactive Swagger UI.
+- 15 automated tests covering payment validation and access control.
 
-Clone the Repository:
-git clone https://github.com/okonkwo348/E-commerce.git
-cd E-commerce
+## Technology stack
 
+Python 3.13 · Django 5.2 · Django REST Framework · Djoser · Simple JWT · SQLite · PayPal REST SDK · drf-spectacular · GitHub Actions
 
-Set Up a Virtual Environment:
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
+## Architecture
 
+```mermaid
+flowchart LR
+    C[API client] --> R[Django URL routing]
+    R --> A[DRF authentication and permissions]
+    A --> U[Users]
+    A --> P[Products]
+    A --> O[Orders]
+    U --> D[(SQLite)]
+    P --> D
+    O --> D
+    O --> PP[PayPal sandbox]
+    PP -. Browser redirect .-> R
+```
 
-Install Dependencies:
-pip install -r requirements.txt
+See [architecture notes](docs/architecture.md) and [API reference](docs/api.md).
 
-Ensure requirements.txt includes:
-django
-djangorestframework
-djoser
-djangorestframework-simplejwt
-paypalrestsdk
-psycopg2-binary
-gunicorn
+## Local setup
 
+```bash
+git clone https://github.com/okonkwo348/E-commerce-.git
+cd E-commerce-
+python -m venv .venv
+```
 
-Configure Environment Variables:Create a .env file in the project root:
-touch .env
+Activate the environment: Windows CMD: `.venv\Scripts\activate.bat`; Linux/macOS: `source .venv/bin/activate`.
 
-Add the following (replace with your values):
-SECRET_KEY=your_django_secret_key
-DEBUG=True
-DATABASE_URL=sqlite:///db.sqlite3  # Or PostgreSQL URL for production
-PAYPAL_MODE=sandbox
-PAYPAL_CLIENT_ID=your_paypal_client_id
-PAYPAL_CLIENT_SECRET=your_paypal_client_secret
-PAYPAL_RETURN_URL=http://localhost:8000/api/orders/payment/success/
-PAYPAL_CANCEL_URL=http://localhost:8000/api/orders/payment/cancel/
+```bash
+python -m pip install -r requirements.txt
+```
 
+Copy `.env.example` to `.env` (`copy .env.example .env` in CMD or `cp .env.example .env` in Bash). Generate a local secret with `python -c "import secrets; print(secrets.token_urlsafe(50))"` and place it in `.env` as `DJANGO_SECRET_KEY`. Set `DJANGO_DEBUG=True` for local development only. Placeholder PayPal credentials are sufficient for mocked tests; real sandbox payments require valid sandbox credentials. Environment variables already set in the shell take precedence over `.env`.
 
-Run Migrations:
+```bash
 python manage.py migrate
-
-
-Create a Superuser (for admin access):
 python manage.py createsuperuser
-
-
-Start the Development Server:
 python manage.py runserver
+```
 
-Access the API at http://localhost:8000.
+Open [Swagger UI](http://127.0.0.1:8000/swagger-docs/) or [Django admin](http://127.0.0.1:8000/admin/). Create a product in admin before trying payment creation.
 
+## Main endpoints
 
-API Endpoints
-Below are the main endpoints for the users, products, and orders apps, plus authentication routes.
-Authentication (Djoser)
+| Method | Endpoint | Access |
+|---|---|---|
+| POST | `/api/auth/users/` | Public registration |
+| POST | `/api/auth/jwt/create/` | Public token request |
+| POST | `/api/auth/jwt/refresh/` | Refresh token |
+| GET | `/api/auth/users/me/` | Authenticated |
+| GET | `/api/products/` | Public |
+| GET | `/api/users/` | Staff |
+| GET | `/api/orders/` | Authenticated, own orders |
+| POST | `/api/orders/pay/<product_id>/` | Authenticated |
+| GET | `/api/orders/payment/success/` | Public provider redirect, verified server-side |
+| GET | `/api/orders/payment/cancel/` | Public |
+| GET | `/api/schema/` | Public |
+| GET | `/swagger-docs/` | Public |
 
-Register: POST /api/auth/users/
-Body: {"username": "string", "password": "string", "email": "string"}
+Use `Authorization: Bearer <access_token>` for authenticated API requests.
 
+## Tests and quality checks
 
-Login: POST /api/auth/jwt/create/
-Body: {"username": "string", "password": "string"}
-Returns: JWT access and refresh tokens
+```bash
+python manage.py check
+python manage.py makemigrations --check --dry-run
+python manage.py test -v 2
+python manage.py spectacular --file schema.yml --validate --fail-on-warn
+```
 
+The 15-test suite includes five payment validation tests, five order access/cancellation tests, four user permission tests and one public product test. Payment verification uses mocked SDK responses, not live financial transactions. The CI workflow runs these checks on pushes and pull requests to main.
 
-Refresh Token: POST /api/auth/jwt/refresh/
-Body: {"refresh": "string"}
+## Project structure
 
+```text
+store/       Django settings and URL configuration
+users/       Custom user model and staff user listing
+products/    Product catalog and admin registration
+orders/      Order model, payment endpoints and tests
+docs/        Architecture and API reference
+.github/     Automated checks
+```
 
-User Profile: GET /api/auth/users/me/ (requires authentication)
+## Limitations and next steps
 
-Users
-
-List Users: GET /api/users/ (admin only)
-Retrieve User: GET /api/users/<id>/ (admin or self)
-
-Products
-
-List Products: GET /api/products/
-Retrieve Product: GET /api/products/<id>/
-Create Product: POST /api/products/ (admin only)
-Body: {"name": "string", "price": "decimal", "description": "string"}
-
-
-
-Orders
-
-Create Payment: POST /api/orders/payment/<product_id>/
-Initiates a PayPal payment for a product.
-Returns: {"payment_url": "string", "order_id": "integer"}
-Example: POST /api/orders/payment/1/ redirects to PayPal for payment.
-
-
-Payment Success: GET /api/orders/payment/success/
-Confirms payment after PayPal redirect.
-Query Params: ?paymentId=string&PayerID=string
-Returns: {"message": "Payment successful", "order": {order_details}}
-
-
-List Orders: GET /api/orders/ (authenticated user)
-Retrieve Order: GET /api/orders/<id>/ (authenticated user)
-
-API Documentation
-
-Swagger UI: http://localhost:8000/swagger-docs/
-DRF Docs: http://localhost:8000/docs/
-
-PayPal Integration
-The orders app integrates PayPal for secure payments:
-
-Create Payment: When a user selects a product, the CreatePaymentView generates a PayPal payment link. The user is redirected to PayPal to complete the payment.
-Payment Success: After payment, PayPal redirects back to the success endpoint, where PaymentSuccessView confirms the payment and updates the order status.
-Setup: Ensure PayPal credentials are set in .env. Get credentials from the PayPal Developer Dashboard.
-
-Deployment to Render
-
-Push your code to GitHub.
-Create a Render account and a new Web Service.
-Configure:
-Build Command: pip install -r requirements.txt && python manage.py migrate
-Start Command: gunicorn project.wsgi:application --bind 0.0.0.0:$PORT
-Environment Variables: Add SECRET_KEY, DATABASE_URL (PostgreSQL), PAYPAL_*, etc.
-
-
-Deploy and test the live URL.
-Set DEBUG=False and configure static files for production.
-
-Testing
-
-Run tests: python manage.py test
-Test PayPal payments in sandbox mode using test accounts from the PayPal Developer Dashboard.
-Use tools like Postman to test API endpoints.
-
-Contributing
-
-Fork the repository.
-Create a feature branch: git checkout -b feature-name
-Commit changes: git commit -m "Add feature"
-Push to GitHub: git push origin feature-name
-Open a pull request.
-
-Contact
-For issues or questions, contact okonkwo348 or open an issue on the GitHub repository.
-License
-This project is licensed under the MIT License.
+This is a sandbox portfolio project, not a production payment service. Live sandbox end-to-end testing and settlement verification remain outstanding. Conditional database updates do not prevent concurrent external payment execution; provider idempotency, webhooks and reconciliation are future work. The legacy PayPal SDK should be replaced with a supported integration before production use. SQLite is the configured database; PostgreSQL, production static serving, HTTPS, secret rotation, monitoring and deployment validation are future work. No active deployment is claimed. The existing product-level `is_paid` field is legacy; payment status belongs to orders. Older orders may have no recorded amount and cannot be verified by the callback.
