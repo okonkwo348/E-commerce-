@@ -4,4 +4,5 @@ from .models import Order
 class OrderSerializer(serializers.ModelSerializer):
     class Meta:
         model = Order
-        fields = ['id', 'product', 'is_paid', 'created_at']
+        fields = ['id', 'product', 'amount', 'currency', 'is_paid', 'created_at']
+        read_only_fields = fields
